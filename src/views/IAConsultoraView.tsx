@@ -37,19 +37,73 @@ const actionBtn='inline-flex items-center justify-center gap-2 rounded-xl bg-blu
 const field='w-full rounded-xl border border-[#2C426A] bg-[#0C172D] px-3.5 py-3 text-sm text-white outline-none focus:border-blue-500 placeholder-[#7183A1]';
 // O bonequinho do Will — o mascote oficial, aprovado em 18/10/2026.
 // Arquivos em public/companion/ (o Vite copia public/ para o dist/).
-// Estados (os mesmos do produto Will): parado = pose clássica; pensando =
-// pose clássica com pulso + legenda "Pensando…"; trabalhando = pose com
-// laptop (só aparece quando o Will executar uma ação aprovada — Fase 2+;
-// nesta fase ele só conversa, então o estado não é acionado ainda).
-// As roupas não trocam sozinhas na v1.
+// Ele vive como no site oficial (src/companion.css + src/companion.js do
+// repo do Will): respirar sempre, piscar com pálpebras sobre os olhos
+// pintados, inclinar ao pensar, quicar ao trabalhar e olhar pros lados
+// de vez em quando parado. As pálpebras usam a calibragem dos olhos do
+// site ([centroX%, centroY%, largura%] de cada olho dentro da pose):
+// classic [33.7, 34.9, 10.4] e [66.3, 34.9, 10.4]; laptop [33.5, 40.7,
+// 10.0] e [61.2, 39.6, 10.4]. O pulso do pensando saiu: no site o
+// pensando é a inclinação (companion-think), não um pulso.
+// Estados: parado = pose clássica; pensando = pose clássica inclinando +
+// legenda "Pensando…"; trabalhando = pose com laptop (só aparece quando
+// o Will executar uma ação aprovada — Fase 2+; nesta fase ele só
+// conversa, então o estado não é acionado ainda). As roupas não trocam
+// sozinhas na v1.
+const WILL_EYES:{[pose:string]:[number,number,number][]}={
+ classic:[[33.7,34.9,10.4],[66.3,34.9,10.4]],
+ laptop:[[33.5,40.7,10.0],[61.2,39.6,10.4]],
+};
 function WillMascot({state,size}:{state:WillMascotState;size:'sm'|'lg'}){
- const src=state==='working'?'/companion/pose-laptop.webp':'/companion/pose-classic.webp';
+ const pose=state==='working'?'laptop':'classic';
+ const src='/companion/pose-'+pose+'.webp';
  const thinking=state==='thinking';
- return <div className={'relative shrink-0 flex flex-col items-center gap-1 '+(size==='lg'?'w-24':'w-9')}>
-  <img src={src} alt="Will" draggable={false}
-   className={(size==='lg'?'w-24 h-24':'w-9 h-9')+' object-contain '+(thinking?'animate-pulse':'')}/>
+ const [blinking,setBlinking]=useState(false);
+ useEffect(()=>{
+  // O site pisca a cada ~3,6 s, só parado ou pensando (blinkOnce).
+  if(state!=='idle'&&state!=='thinking')return;
+  let closeTimer:ReturnType<typeof setTimeout>|null=null;
+  const timer=setInterval(()=>{
+   if(document.hidden)return;
+   setBlinking(true);
+   closeTimer=setTimeout(()=>setBlinking(false),150);
+  },3600);
+  return()=>{clearInterval(timer);if(closeTimer)clearTimeout(closeTimer);};
+ },[state]);
+ const eyes=WILL_EYES[pose];
+ const figureClass=thinking?'will-figure--thinking':state==='working'?'will-figure--working':'will-figure--idle';
+ return <div className="relative shrink-0 flex flex-col items-center gap-1">
+  <div className={'will-figure '+figureClass}>
+   <div className={'will-breathe'+(blinking?' will-blinking':'')}>
+    <img src={src} alt="Will" draggable={false} className={size==='lg'?'h-24 w-auto':'h-9 w-auto'}/>
+    {eyes.map((e,i)=><span key={i} aria-hidden="true" className="will-lid"
+     style={{left:e[0]+'%',top:e[1]+'%',width:(e[2]*1.25)+'%'}}/>)}
+   </div>
+  </div>
   {thinking&&size==='lg'&&<span className="text-[11px] text-blue-300">Pensando…</span>}
  </div>;
+}
+// Keyframes do movimento do Will, no mesmo arquivo da view (o painel não
+// tem os keyframes do Will no CSS global). Renderizado uma vez, no topo
+// da área de IA, e vale para os dois bonequinhos (cabeçalho e vazio).
+// Valores do site oficial: respirar 3,4 s (companion-breathe), pensar
+// 1,7 s (companion-think), trabalhar 0,48 s (companion-work); o olhar
+// parado usa os valores do will-look do herói da landing.
+function WillMascotStyles(){
+ return <style>{`
+.will-figure{transform-origin:50% 100%;will-change:transform;}
+.will-figure--idle{animation:will-glance 10s ease-in-out infinite;}
+.will-figure--thinking{animation:will-think 1.7s ease-in-out infinite;}
+.will-figure--working{animation:will-work .48s ease-in-out infinite alternate;}
+.will-breathe{position:relative;transform-origin:50% 100%;will-change:transform;animation:will-breathe 3.4s ease-in-out infinite alternate;}
+.will-lid{position:absolute;aspect-ratio:1.9;border-radius:50%;background:radial-gradient(ellipse at 50% 35%,#e4eff9 0%,#bcd2e6 68%,#a9c3da 100%);box-shadow:0 1px 2px rgba(90,120,160,.25);transform:translate(-50%,-50%) scaleY(0);transform-origin:50% 50%;transition:transform .07s ease-in;pointer-events:none;z-index:3;}
+.will-breathe.will-blinking .will-lid{transform:translate(-50%,-50%) scaleY(1);}
+@keyframes will-breathe{from{transform:scale(1) translateY(0);}to{transform:scale(1.018) translateY(-1.5px);}}
+@keyframes will-think{0%,100%{transform:rotate(-4deg) translateY(0);}50%{transform:rotate(-2deg) translateY(-1px);}}
+@keyframes will-work{from{transform:translateY(0);}to{transform:translateY(-3%);}}
+@keyframes will-glance{0%,60%{transform:translateX(0) rotate(0deg);}68%,76%{transform:translateX(-6%) rotate(-1.6deg);}84%{transform:translateX(0) rotate(0deg);}90%,96%{transform:translateX(6%) rotate(1.6deg);}100%{transform:translateX(0) rotate(0deg);}}
+@media (prefers-reduced-motion: reduce){.will-breathe,.will-figure{animation:none !important;}}
+`}</style>;
 }
 function formatResetDate(iso:string){
  const parts=iso.split('-');
@@ -224,6 +278,7 @@ export const IAConsultoraView:React.FC<{onNavigate?:(view:ViewType)=>void}>=({on
  };
  const clearMail=()=>{setMailOpen(false);setSendRequestId('');};
  return <div className="h-[calc(100dvh-118px)] min-h-[520px] max-h-[1100px] flex rounded-[22px] border border-[#263A5F] bg-[#080F20] overflow-hidden text-slate-100 shadow-2xl">
+  <WillMascotStyles/>
   {sidebar&&<aside className="w-[235px] shrink-0 hidden md:flex flex-col bg-[#0C1730] border-r border-[#273955] min-h-0">
    <div className="p-3 border-b border-[#263956]">
     <button onClick={newThread} className="flex items-center gap-2 w-full rounded-xl border border-[#355381] hover:bg-[#1D3356] px-3 py-2.5 font-semibold text-xs">

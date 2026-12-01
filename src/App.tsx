@@ -1994,8 +1994,10 @@ export default function App() {
         </main>
       </div>
 
-      {/* Floating AI Assistant Widget */}
-      <AIAssistantWidget />
+      {/* Floating AI Assistant Widget — só na Visão Geral (dashboard). */}
+      {state.activeView === 'dashboard' && (
+        <AIAssistantWidget onOpen={() => setView('ia-consultora')} />
+      )}
 
       {/* Secure Time Clock Modal (Bater Ponto Seguro) */}
       <SecureTimeClockModal
