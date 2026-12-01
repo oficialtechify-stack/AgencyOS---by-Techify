@@ -1,22 +1,21 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import {
- ArrowUp, Bot, BrainCircuit, Check, CheckCircle2, ChevronDown, Clock3,
- Copy, ExternalLink, FileText, History, Link2, Loader2, Mail, Menu,
+ ArrowUp, CheckCircle2, Copy, ExternalLink, Loader2, Mail, Menu,
  MessageSquare, Mic2, PanelLeftClose, Plus, Send, ShieldCheck, Sparkles,
  SquarePen, StopCircle, Trash2, Users, Wallet, X, ListTodo, Layers3
 } from 'lucide-react';
 import { auth } from '../lib/firebase';
 import type { ViewType } from '../types';
-type Engine='standard'|'hermes';
-type EngineSettings={hermes:{configured:boolean;available:boolean;reason:string}};
 type Role='user'|'assistant';
 type Message={role:Role;content:string;createdAt?:string};
-type Thread={id:string;title:string;updatedAt:string;engine?:Engine};
+type Thread={id:string;title:string;updatedAt:string};
 type Area='overview'|'sales'|'finance'|'operations'|'marketing'|'team';
 type Context={agencyName:string;focus:Area;observedAt:string;recordsAreSamples:boolean;
  sections:Record<string,{visible:number;limited:boolean;records:unknown[]}>};
 type Gmail={configured:boolean;connected:boolean;email:string|null;canSend:boolean};
-const focusOptions:{id:Area;label:string;icon:typeof BrainCircuit}[]=[
+type TokenBalance={used:number;limit:number;remaining:number;monthKey:string;resetsAt:string};
+type WillMascotState='idle'|'thinking'|'working';
+const focusOptions:{id:Area;label:string;icon:typeof ShieldCheck}[]=[
  {id:'overview',label:'Visão geral',icon:Layers3},
  {id:'sales',label:'Clientes e vendas',icon:Users},
  {id:'finance',label:'Financeiro',icon:Wallet},
@@ -36,6 +35,27 @@ const quick=[
 ];
 const actionBtn='inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 px-4 py-2.5 text-xs font-semibold text-white transition-colors';
 const field='w-full rounded-xl border border-[#2C426A] bg-[#0C172D] px-3.5 py-3 text-sm text-white outline-none focus:border-blue-500 placeholder-[#7183A1]';
+// O bonequinho do Will — o mascote oficial, aprovado em 18/10/2026.
+// Arquivos em public/companion/ (o Vite copia public/ para o dist/).
+// Estados (os mesmos do produto Will): parado = pose clássica; pensando =
+// pose clássica com pulso + legenda "Pensando…"; trabalhando = pose com
+// laptop (só aparece quando o Will executar uma ação aprovada — Fase 2+;
+// nesta fase ele só conversa, então o estado não é acionado ainda).
+// As roupas não trocam sozinhas na v1.
+function WillMascot({state,size}:{state:WillMascotState;size:'sm'|'lg'}){
+ const src=state==='working'?'/companion/pose-laptop.webp':'/companion/pose-classic.webp';
+ const thinking=state==='thinking';
+ return <div className={'relative shrink-0 flex flex-col items-center gap-1 '+(size==='lg'?'w-24':'w-9')}>
+  <img src={src} alt="Will" draggable={false}
+   className={(size==='lg'?'w-24 h-24':'w-9 h-9')+' object-contain '+(thinking?'animate-pulse':'')}/>
+  {thinking&&size==='lg'&&<span className="text-[11px] text-blue-300">Pensando…</span>}
+ </div>;
+}
+function formatResetDate(iso:string){
+ const parts=iso.split('-');
+ if(parts.length!==3)return iso;
+ return parts[2]+'/'+parts[1]+'/'+parts[0];
+}
 function RichText({text}:{text:string}){
  const lines=text.split('\n');
  const inline=(t:string)=>t.split(/(\*\*[^*]+\*\*)/g).map((part,i)=>
@@ -60,15 +80,13 @@ export const IAConsultoraView:React.FC<{onNavigate?:(view:ViewType)=>void}>=({on
  const [focus,setFocus]=useState<Area>('overview');
  const [context,setContext]=useState<Context|null>(null);
  const [gmail,setGmail]=useState<Gmail|null>(null);
+ const [tokenBalance,setTokenBalance]=useState<TokenBalance|null>(null);
  const [loading,setLoading]=useState(false);
  const [loadingHistory,setLoadingHistory]=useState(false);
  const [sidebar,setSidebar]=useState(true);
  const [contextOpen,setContextOpen]=useState(false);
  const [error,setError]=useState('');
  const [notice,setNotice]=useState('');
- const [provider,setProvider]=useState('');
- const [engine,setEngine]=useState<Engine>('standard');
- const [engineSettings,setEngineSettings]=useState<EngineSettings|null>(null);
  const [taskOpen,setTaskOpen]=useState(false);
  const [taskTitle,setTaskTitle]=useState('');
  const [taskDescription,setTaskDescription]=useState('');
@@ -103,13 +121,11 @@ export const IAConsultoraView:React.FC<{onNavigate?:(view:ViewType)=>void}>=({on
   try{setGmail(await api('gmail/status'));}
   catch{setGmail(null);}
  },[api]);
- useEffect(()=>{void refreshThreads();void refreshGmail();},[refreshThreads,refreshGmail]);
- useEffect(()=>{
-  let cancelled=false;
-  void api('engines').then(d=>{if(!cancelled)setEngineSettings(d);})
-   .catch(()=>{if(!cancelled)setEngineSettings(null);});
-  return()=>{cancelled=true;};
+ const refreshTokenBalance=useCallback(async()=>{
+  try{const d=await api('will/balance');setTokenBalance(d);}
+  catch{setTokenBalance(null);}
  },[api]);
+ useEffect(()=>{void refreshThreads();void refreshGmail();void refreshTokenBalance();},[refreshThreads,refreshGmail,refreshTokenBalance]);
  useEffect(()=>{
   let cancelled=false;
   void api('context?focus='+focus).then(d=>{if(!cancelled)setContext(d.snapshot);}).catch(e=>{
@@ -134,9 +150,9 @@ export const IAConsultoraView:React.FC<{onNavigate?:(view:ViewType)=>void}>=({on
   if(newFocus)setFocus(newFocus);
   setMessages(old=>[...old,{role:'user',content:prompt}]);
   try{
-   const data=await api('chat',{method:'POST',body:JSON.stringify({message:prompt,threadId:threadId||undefined,focus:newFocus||focus,engine})});
+   const data=await api('chat',{method:'POST',body:JSON.stringify({message:prompt,threadId:threadId||undefined,focus:newFocus||focus})});
    if(!threadId)setThreadId(data.threadId);
-   setProvider(data.provider||'');
+   if(data.tokens)setTokenBalance(data.tokens);
    setMessages(old=>[...old,{role:'assistant',content:String(data.reply||'Sem resposta da IA.')}]);
    void refreshThreads();
   }catch(e:any){
@@ -149,20 +165,11 @@ export const IAConsultoraView:React.FC<{onNavigate?:(view:ViewType)=>void}>=({on
   try{
    const d=await api('threads/'+id);
    setThreadId(id);
-   setEngine(d.engine==='hermes'?'hermes':'standard');
-   setProvider(d.engine==='hermes'?'Hermes Agent':'');
    setMessages(Array.isArray(d.messages)?d.messages:[]);
   }catch(e:any){setError(e.message);}
   finally{setLoadingHistory(false);}
  };
- const newThread=()=>{setThreadId(null);setMessages([]);setInput('');setError('');setProvider('');};
- const switchEngine=(next:Engine)=>{
-  if(next===engine)return;
-  if(next==='hermes'&&!engineSettings?.hermes.available)return;
-  if(messages.length>0&&!window.confirm('Trocar o motor inicia uma nova conversa. Deseja continuar?'))return;
-  newThread();
-  setEngine(next);
- };
+ const newThread=()=>{setThreadId(null);setMessages([]);setInput('');setError('');};
  const deleteThread=async(id:string)=>{
   if(!window.confirm('Excluir esta conversa do seu histórico?'))return;
   await run(async()=>{await api('threads/'+id,{method:'DELETE'});if(threadId===id)newThread();await refreshThreads();});
@@ -195,7 +202,7 @@ export const IAConsultoraView:React.FC<{onNavigate?:(view:ViewType)=>void}>=({on
   if(!mailGoal.trim())return;
   setLoading(true);
   try{
-   const d=await api('draft-email',{method:'POST',body:JSON.stringify({purpose:mailGoal,recipient:mailTo,engine})});
+   const d=await api('draft-email',{method:'POST',body:JSON.stringify({purpose:mailGoal,recipient:mailTo})});
    const body=String(d.draft||'');
    const match=body.match(/^Assunto:\s*(.+)(?:\r?\n){1,2}/i);
    if(match){setMailSubject(match[1].trim());setMailBody(body.slice(match[0].length).trim());}
@@ -245,22 +252,13 @@ export const IAConsultoraView:React.FC<{onNavigate?:(view:ViewType)=>void}>=({on
      <button title="Mostrar/ocultar histórico" onClick={()=>setSidebar(v=>!v)} className="p-2 hover:bg-[#1C3358] rounded-lg hidden md:block">
       {sidebar?<PanelLeftClose className="w-4 h-4"/>:<Menu className="w-4 h-4"/>}
      </button>
-     <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-violet-600 flex items-center justify-center"><Sparkles className="w-5 h-5"/></div>
+     <WillMascot state={loading?'thinking':'idle'} size="sm"/>
      <div className="min-w-0">
-      <h2 className="font-bold text-white text-sm">Consultora AgencyOS</h2>
-      <p className="text-[10px] text-slate-400 truncate">Dados da sua agência • {engine==='hermes'?'Hermes Agent':provider||'Gemini / Groq'}</p>
+      <h2 className="font-bold text-white text-sm">Will</h2>
+      <p className="text-[10px] text-slate-400 truncate">Consultor da sua agência</p>
      </div>
     </div>
     <div className="flex items-center flex-wrap gap-1.5">
-     <label className="text-[11px] relative flex gap-2 items-center border border-[#2F4A74] bg-[#132545] rounded-lg px-2.5 py-2" title={engineSettings?.hermes.reason||'Selecione o motor de IA'}>
-      <Bot className="w-3.5 h-3.5 text-blue-300" />
-      <span className="sr-only">Motor de IA</span>
-      <select aria-label="Motor de IA" value={engine} onChange={e=>switchEngine(e.target.value as Engine)}
-       className="bg-transparent outline-none text-blue-100 text-[11px] font-semibold cursor-pointer max-w-[122px]">
-       <option value="standard" className="bg-[#101D33]">Gemini / Groq</option>
-       <option value="hermes" disabled={!engineSettings?.hermes.available} className="bg-[#101D33]">Hermes Agent{!engineSettings?.hermes.available?' (pendente)':''}</option>
-      </select>
-     </label>
      <button onClick={()=>setContextOpen(v=>!v)} className="px-3 py-2 rounded-lg bg-[#142849] text-blue-200 text-[11px] border border-[#2A4770] flex items-center gap-1.5">
       <Layers3 className="w-3.5 h-3.5"/>Contexto {contextOpen?'−':'+'}</button>
      {onNavigate&&<button title="Abrir a aba correspondente no AgencyOS" onClick={()=>onNavigate(destination[focus])}
@@ -273,11 +271,10 @@ export const IAConsultoraView:React.FC<{onNavigate?:(view:ViewType)=>void}>=({on
      <button onClick={newThread} title="Nova conversa" className="p-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 md:hidden"><Plus className="w-4 h-4"/></button>
     </div>
    </header>
-   {engineSettings&&!engineSettings.hermes.available&&
-    <div className="mx-3 sm:mx-5 mt-2 text-[11px] text-slate-400 flex gap-2 items-center">
-     <ShieldCheck className="w-3.5 h-3.5 text-amber-400 shrink-0"/>
-     <span>Hermes Agent: {engineSettings.hermes.reason}</span>
-    </div>}
+   {tokenBalance&&<div className="mx-3 sm:mx-5 mt-2 text-[11px] text-slate-400 flex gap-2 items-center shrink-0">
+    <Sparkles className="w-3.5 h-3.5 text-blue-300 shrink-0"/>
+    <span>Tokens do Will neste mês: <strong className="text-slate-200">{tokenBalance.used.toLocaleString('pt-BR')}</strong> de {tokenBalance.limit.toLocaleString('pt-BR')} usados · renova em {formatResetDate(tokenBalance.resetsAt)}</span>
+   </div>}
    {(error||notice)&&<div className={'mx-3 sm:mx-6 mt-3 p-3 rounded-xl text-xs border shrink-0 '+(error?'border-rose-500/40 bg-rose-950/30 text-rose-200':'border-emerald-500/30 bg-emerald-950/20 text-emerald-200')}>
     <div className="flex justify-between gap-2"><span>{error||notice}</span><button onClick={()=>{setError('');setNotice('');}} aria-label="Fechar"><X className="w-4 h-4"/></button></div>
    </div>}
@@ -297,11 +294,9 @@ export const IAConsultoraView:React.FC<{onNavigate?:(view:ViewType)=>void}>=({on
    <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-7 py-5" aria-live="polite">
     <div className="max-w-[820px] mx-auto space-y-6">
      {messages.length===0&&!loadingHistory&&<div className="py-9 sm:py-14 space-y-6">
-      <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-500/25 to-violet-500/25 border border-blue-500/30 flex items-center justify-center">
-       <BrainCircuit className="w-7 h-7 text-blue-300"/>
-      </div>
-      <div><h3 className="text-[26px] sm:text-[31px] text-white font-bold tracking-tight leading-tight">Como posso ajudar sua agência?</h3>
-       <p className="mt-3 text-sm leading-relaxed text-slate-400 max-w-xl">Analiso dados autorizados das suas abas, explico gargalos e preparo decisões. Para fazer alterações ou enviar e-mails, você confirma cada ação.</p></div>
+      <WillMascot state={loading?'thinking':'idle'} size="lg"/>
+      <div><h3 className="text-[26px] sm:text-[31px] text-white font-bold tracking-tight leading-tight">Olá, eu sou o Will.</h3>
+       <p className="mt-3 text-sm leading-relaxed text-slate-400 max-w-xl">Pergunte sobre a sua agência — clientes, vendas, financeiro, projetos, marketing. Eu leio os dados autorizados e explico em linguagem simples. Para fazer alterações ou enviar e-mails, você confirma cada ação.</p></div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
        {quick.map(x=><button key={x.label} onClick={()=>void ask(x.prompt,x.focus)} className="text-left rounded-2xl p-4 bg-[#121E34] border border-[#283A55] hover:border-blue-400/55 hover:bg-[#182C4B] transition-colors">
         <span className="text-xs font-bold text-slate-100 flex items-center gap-2"><Sparkles className="w-3.5 h-3.5 text-blue-400"/>{x.label}</span>
@@ -313,7 +308,7 @@ export const IAConsultoraView:React.FC<{onNavigate?:(view:ViewType)=>void}>=({on
      {messages.map((m,i)=><div key={i} className={'flex '+(m.role==='user'?'justify-end':'justify-start')}>
       {m.role==='assistant'?<div className="w-full max-w-[780px]">
        <div className="flex items-center gap-2 mb-3"><div className="w-7 h-7 rounded-lg bg-[#193B75] flex items-center justify-center"><Sparkles className="w-4 h-4 text-blue-200"/></div>
-        <span className="text-[11px] font-semibold text-slate-400">{engine==='hermes'?'Hermes Agent · AgencyOS':'Consultora AgencyOS'}</span>
+        <span className="text-[11px] font-semibold text-slate-400">Will</span>
        </div>
        <div className="ml-0 sm:ml-9"><RichText text={m.content}/></div>
        <div className="ml-0 sm:ml-9 flex items-center gap-1 mt-3">
@@ -323,7 +318,7 @@ export const IAConsultoraView:React.FC<{onNavigate?:(view:ViewType)=>void}>=({on
        </div>
       </div>:<div className="max-w-[90%] sm:max-w-[78%] rounded-[20px] rounded-br-md bg-[#1B2940] border border-[#32445D] px-4 py-3 text-sm leading-relaxed text-white whitespace-pre-wrap">{m.content}</div>}
      </div>)}
-     {loading&&<div className="flex gap-3 items-center text-xs text-slate-400"><Loader2 className="h-5 w-5 text-blue-400 animate-spin"/>Consultando dados autorizados e preparando a resposta...</div>}
+     {loading&&<div className="flex gap-3 items-center text-xs text-slate-400"><Loader2 className="h-5 w-5 text-blue-400 animate-spin"/>O Will está pensando...</div>}
      <div ref={bottom}/>
     </div>
    </div>
