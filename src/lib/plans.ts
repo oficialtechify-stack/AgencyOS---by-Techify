@@ -7,6 +7,7 @@ export const PLAN_MODULES: Record<PlanType, (keyof UserPermissions)[]> = {
     'fluxoCaixa',
     'agendaReunioes',
     'kanbanProjetos',
+    'chatEmpresa',
   ],
   professional: [
     'dashboardGeral',
@@ -19,6 +20,7 @@ export const PLAN_MODULES: Record<PlanType, (keyof UserPermissions)[]> = {
     'mapsScraper',
     'prospeccaoFechamento',
     'kpisMetricas',
+    'chatEmpresa',
   ],
   enterprise: [
     'dashboardGeral',
@@ -34,6 +36,7 @@ export const PLAN_MODULES: Record<PlanType, (keyof UserPermissions)[]> = {
     'socialMediaHub',
     'gestaoEstoque',
     'kanbanProjetos',
+    'chatEmpresa',
   ],
 };
 
@@ -51,6 +54,7 @@ export const ALL_PERMISSIONS_KEYS: (keyof UserPermissions)[] = [
   'socialMediaHub',
   'gestaoEstoque',
   'kanbanProjetos',
+  'chatEmpresa',
 ];
 
 export function getDefaultPermissionsForPlan(plan: PlanType): UserPermissions {

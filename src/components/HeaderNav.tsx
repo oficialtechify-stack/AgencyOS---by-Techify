@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Bell, Menu, X, Sparkles, Clock, ShieldCheck, Zap } from 'lucide-react';
-import { SystemUpdate, ViewType } from '../types';
+import { Bell, Menu, X, Sparkles, Clock, ShieldCheck, Zap, MessageSquare } from 'lucide-react';
+import { ChatNotificationItem, SystemUpdate, ViewType } from '../types';
 import { FirestoreUserProfile } from '../lib/firebase';
 import { TrialCountdownWidget } from './TrialCountdownWidget';
 import { ALL_SYSTEM_MODULES, isUserMasterAdmin } from '../lib/permissions';
@@ -12,6 +12,10 @@ interface HeaderNavProps {
   trialDaysRemaining?: number;
   activeView?: string;
   updates?: SystemUpdate[];
+  // Mensagens de chat não lidas, de outras pessoas (o sininho abre o chat
+  // direto na conversa da mensagem).
+  chatNotifications?: ChatNotificationItem[];
+  onOpenChatNotification?: (notification: ChatNotificationItem) => void;
   userProfile?: FirestoreUserProfile | null;
   onOpenDocs: () => void;
   onOpenUpgradeModal?: () => void;
@@ -29,6 +33,8 @@ export const HeaderNav: React.FC<HeaderNavProps> = ({
   agencyName,
   activeView,
   updates,
+  chatNotifications = [],
+  onOpenChatNotification,
   userProfile,
   onOpenDocs: _onOpenDocs,
   onOpenUpgradeModal = () => {},
@@ -117,15 +123,22 @@ export const HeaderNav: React.FC<HeaderNavProps> = ({
           </div>
         )}
 
-        {/* Notifications Bell */}
+        {/* Notifications Bell — mensagens do chat + atualizações da plataforma */}
         <div className="relative">
           <button
             onClick={() => setShowNotifications(!showNotifications)}
             className="p-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-300 hover:text-white transition-colors relative cursor-pointer"
-            title="Atualizações do Sistema"
+            title="Notificações"
+            aria-label={`Notificações${chatNotifications.length > 0 ? `, ${chatNotifications.length} mensagem(ns) não lida(s) no chat` : ''}`}
           >
             <Bell className="w-4 h-4" />
-            {updatesList.length > 0 && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-white" />}
+            {chatNotifications.length > 0 ? (
+              <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-lime-400 text-black text-[10px] font-black flex items-center justify-center">
+                {chatNotifications.length > 9 ? '9+' : chatNotifications.length}
+              </span>
+            ) : (
+              updatesList.length > 0 && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-white" />
+            )}
           </button>
 
           {/* Notifications Dropdown Popup */}
@@ -133,7 +146,7 @@ export const HeaderNav: React.FC<HeaderNavProps> = ({
             <div className="absolute right-0 mt-2 w-80 sm:w-88 bg-neutral-950 border border-neutral-800 rounded-2xl shadow-2xl p-4 z-50 text-xs text-neutral-300 animate-in fade-in slide-in-from-top-2">
               <div className="flex items-center justify-between border-b border-neutral-800 pb-2 mb-3">
                 <span className="font-bold text-white text-xs flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-white" /> Atualizações da Plataforma
+                  <Bell className="w-4 h-4 text-white" /> Notificações
                 </span>
                 <button
                   onClick={() => setShowNotifications(false)}
@@ -144,7 +157,42 @@ export const HeaderNav: React.FC<HeaderNavProps> = ({
               </div>
 
               <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1 custom-scrollbar">
-                {updatesList.length === 0 && <p className="p-3 text-neutral-400">Nenhuma atualização registrada.</p>}
+                {chatNotifications.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="px-1 text-[10px] font-black text-neutral-500 uppercase tracking-wider flex items-center gap-1.5">
+                      <MessageSquare className="w-3.5 h-3.5" /> Mensagens do chat
+                    </p>
+                    {chatNotifications.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setShowNotifications(false);
+                          onOpenChatNotification?.(item);
+                        }}
+                        className="w-full p-3 rounded-xl bg-neutral-900 border border-lime-400/30 hover:border-lime-400/60 text-left space-y-1 cursor-pointer transition-colors"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-white text-xs leading-snug truncate">{item.senderName}</span>
+                          <span className="text-[10px] text-neutral-500 font-mono shrink-0">
+                            {item.createdAt ? item.createdAt.slice(11, 16) : ''}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-neutral-400 leading-relaxed line-clamp-2">
+                          {item.text}
+                        </p>
+                        <span className="text-[10px] font-bold text-lime-400">Abrir conversa →</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <p className="px-1 pt-1 text-[10px] font-black text-neutral-500 uppercase tracking-wider flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5" /> Atualizações da Plataforma
+                </p>
+                {updatesList.length === 0 && chatNotifications.length === 0 && (
+                  <p className="p-3 text-neutral-400">Nenhuma atualização registrada.</p>
+                )}
                 {updatesList.map((item) => (
                   <div
                     key={item.id}

@@ -24,6 +24,7 @@ import {
   where,
   getDocs,
   writeBatch,
+  limit,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import {
@@ -364,17 +365,22 @@ export async function seedInitialUserData(uid: string) {
   }
 }
 
-// Subscribe to real-time user collections
+// Subscribe to real-time user collections.
+// options.limitCount is a safety bound (default: no limit) so a runaway
+// collection cannot turn one listener into thousands of reads. It is not
+// pagination: with today's volume (dozens of docs) the bound never binds.
 export function subscribeToUserCollection<T>(
   uid: string,
   collectionName: string,
   onData: (items: T[]) => void,
-  onError?: (err: any) => void
+  onError?: (err: any) => void,
+  options?: { limitCount?: number }
 ) {
   if (!uid) return () => {};
   const colRef = collection(db, 'users', uid, collectionName);
+  const q = options?.limitCount ? query(colRef, limit(options.limitCount)) : colRef;
   return onSnapshot(
-    colRef,
+    q,
     (snapshot) => {
       const items: T[] = [];
       snapshot.forEach((docSnap) => {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   ViewType,
   AppState,
@@ -7,9 +7,11 @@ import {
   ProspectionClosedContract,
   ChatMessage,
   ChatChannel,
+  ChatNotificationItem,
   TechifyPackageOption,
 } from './types';
 import { loadState, saveState } from './lib/storage';
+import { ensureNotificationAudioUnlocked, playNotificationSound } from './lib/notificationSound';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   auth,
@@ -73,6 +75,40 @@ import { PontoView } from './views/PontoView';
 import { EmpresaChatView } from './views/EmpresaChatView';
 import { SecureTimeClockModal } from './components/timeclock/SecureTimeClockModal';
 
+// UID do dono da agência (Rick). Só ele vê o banner de erro do Firestore.
+const AGENCY_OWNER_UID = 'D8wSusAPHhh6Ndy4wRxlYD0WXWU2';
+
+// Teto de segurança por coleção (guarda-corpo, não paginação): com o volume
+// real de hoje o teto nunca morde. Ver plano-minimo-requisicoes.md.
+const DATA_COLLECTION_LIMIT = 500;
+
+// Coleções do Firestore que cada tela realmente usa (levantado das props
+// que cada view recebe no render). Só a tela aberta tem escuta ativa; os
+// dados já carregados ficam em cache no state ao trocar de tela.
+// Telas fora da tabela não usam nenhuma subcoleção de users/{uid}.
+const VIEW_COLLECTIONS: Partial<Record<ViewType, string[]>> = {
+  dashboard: ['kpiPeriods', 'transactions', 'campaigns', 'leads', 'stockItems', 'tasks', 'prospectionContracts'],
+  kpis: ['kpiPeriods'],
+  'fluxo-caixa': ['transactions'],
+  'maps-scraper': ['leads'],
+  profile: ['timeClockRecords'],
+  prospection: ['prospectionDemands', 'prospectionContracts', 'techifyPackages'],
+  estoque: ['stockItems'],
+  kanban: ['tasks'],
+  relatorios: ['kpiPeriods', 'transactions', 'campaigns', 'leads', 'stockItems'],
+  campanhas: ['campaigns'],
+  marketing: ['marketingCampaigns', 'marketingEditorials', 'marketingFunnels', 'marketingEmailFlows', 'marketingCopies'],
+  agenda: ['events'],
+  designer: ['designProjects', 'designFolders', 'designBriefings', 'designPackages', 'designComments'],
+  lideranca: [
+    'campaigns', 'leads', 'events', 'socialPosts', 'designProjects',
+    'marketingCampaigns', 'marketingEditorials', 'marketingFunnels', 'marketingEmailFlows', 'marketingCopies',
+    'timeClockRecords', 'leadershipGoals', 'leadershipNotices',
+  ],
+  ponto: ['timeClockRecords', 'employeeWorkSchedules'],
+  chat: ['timeClockRecords', 'prospectionDemands', 'prospectionContracts', 'techifyPackages'],
+};
+
 // Telas com branch no main do App. Qualquer activeView fora desta lista
 // (e fora de 'landing'/'trial-signup', tratadas antes) cai no fallback
 // "Tela não encontrada" em vez de um main vazio.
@@ -116,6 +152,14 @@ export default function App() {
   const [showPunchModal, setShowPunchModal] = useState(false);
   const [firestorePermissionNotice, setFirestorePermissionNotice] = useState(false);
   const [copiedRules, setCopiedRules] = useState(false);
+  // Workspace de dados resolvido no login (dono ou agencyOwnerUid do
+  // funcionário). As escutas por-tela dependem dele (item 3).
+  const [dataOwnerUid, setDataOwnerUid] = useState<string | null>(null);
+  // Canal a focar no chat quando a abertura vem do sininho.
+  const [pendingChatChannel, setPendingChatChannel] = useState<{
+    channelId: string;
+    directEmail?: string;
+  } | null>(null);
 
   useEffect(() => {
     const handlePermissionDenied = () => {
@@ -150,121 +194,8 @@ export default function App() {
       unsubs = [];
     };
 
-    let activeDataUnsubs: (() => void)[] = [];
-
-    const initDataSubscriptions = (dataOwnerUid: string) => {
-      activeDataUnsubs.forEach((u) => u());
-      activeDataUnsubs = [];
-
-      const unsubKPIs = subscribeToUserCollection(dataOwnerUid, 'kpiPeriods', (kpiPeriods) => {
-        setState((prev) => ({ ...prev, kpiPeriods }));
-      });
-      const unsubTX = subscribeToUserCollection(dataOwnerUid, 'transactions', (transactions) => {
-        setState((prev) => ({ ...prev, transactions }));
-      });
-      const unsubCamp = subscribeToUserCollection(dataOwnerUid, 'campaigns', (campaigns) => {
-        setState((prev) => ({ ...prev, campaigns }));
-      });
-      const unsubLeads = subscribeToUserCollection(dataOwnerUid, 'leads', (leads) => {
-        setState((prev) => ({ ...prev, leads }));
-      });
-      const unsubTasks = subscribeToUserCollection(dataOwnerUid, 'tasks', (tasks) => {
-        setState((prev) => ({ ...prev, tasks }));
-      });
-      const unsubStock = subscribeToUserCollection(dataOwnerUid, 'stockItems', (stockItems) => {
-        setState((prev) => ({ ...prev, stockItems }));
-      });
-      const unsubEvents = subscribeToUserCollection(dataOwnerUid, 'events', (events) => {
-        setState((prev) => ({ ...prev, events }));
-      });
-      const unsubSocial = subscribeToUserCollection(dataOwnerUid, 'socialPosts', (socialPosts) => {
-        setState((prev) => ({ ...prev, socialPosts }));
-      });
-      const unsubDesignProjects = subscribeToUserCollection(dataOwnerUid, 'designProjects', (designProjects) => {
-        setState((prev) => ({ ...prev, designProjects }));
-      });
-      const unsubDesignFolders = subscribeToUserCollection(dataOwnerUid, 'designFolders', (designFolders) => {
-        setState((prev) => ({ ...prev, designFolders }));
-      });
-      const unsubDesignBriefings = subscribeToUserCollection(dataOwnerUid, 'designBriefings', (designBriefings) => {
-        setState((prev) => ({ ...prev, designBriefings }));
-      });
-      const unsubDesignPackages = subscribeToUserCollection(dataOwnerUid, 'designPackages', (designPackages) => {
-        setState((prev) => ({ ...prev, designPackages }));
-      });
-      const unsubDesignComments = subscribeToUserCollection(dataOwnerUid, 'designComments', (designComments) => {
-        setState((prev) => ({ ...prev, designComments }));
-      });
-      const unsubMktCamp = subscribeToUserCollection(dataOwnerUid, 'marketingCampaigns', (marketingCampaigns) => {
-        setState((prev) => ({ ...prev, marketingCampaigns }));
-      });
-      const unsubMktEd = subscribeToUserCollection(dataOwnerUid, 'marketingEditorials', (marketingEditorials) => {
-        setState((prev) => ({ ...prev, marketingEditorials }));
-      });
-      const unsubMktFun = subscribeToUserCollection(dataOwnerUid, 'marketingFunnels', (marketingFunnels) => {
-        setState((prev) => ({ ...prev, marketingFunnels }));
-      });
-      const unsubMktEmails = subscribeToUserCollection(dataOwnerUid, 'marketingEmailFlows', (marketingEmailFlows) => {
-        setState((prev) => ({ ...prev, marketingEmailFlows }));
-      });
-      const unsubMktCopies = subscribeToUserCollection(dataOwnerUid, 'marketingCopies', (marketingCopies) => {
-        setState((prev) => ({ ...prev, marketingCopies }));
-      });
-      const unsubTimeClock = subscribeToUserCollection(dataOwnerUid, 'timeClockRecords', (timeClockRecords) => {
-        setState((prev) => ({ ...prev, timeClockRecords }));
-      });
-      const unsubLeadershipGoals = subscribeToUserCollection(dataOwnerUid, 'leadershipGoals', (leadershipGoals) => {
-        setState((prev) => ({ ...prev, leadershipGoals }));
-      });
-      const unsubLeadershipNotices = subscribeToUserCollection(dataOwnerUid, 'leadershipNotices', (leadershipNotices) => {
-        setState((prev) => ({ ...prev, leadershipNotices }));
-      });
-      const unsubSchedules = subscribeToUserCollection(dataOwnerUid, 'employeeWorkSchedules', (employeeWorkSchedules) => {
-        setState((prev) => ({ ...prev, employeeWorkSchedules }));
-      });
-      const unsubProspectionDemands = subscribeToUserCollection(dataOwnerUid, 'prospectionDemands', (prospectionDemands) => {
-        setState((prev) => ({ ...prev, prospectionDemands }));
-      });
-      const unsubProspectionContracts = subscribeToUserCollection(dataOwnerUid, 'prospectionContracts', (prospectionContracts) => {
-        setState((prev) => ({ ...prev, prospectionContracts }));
-      });
-      const unsubTechifyPackages = subscribeToUserCollection(dataOwnerUid, 'techifyPackages', (techifyPackages) => {
-        setState((prev) => ({ ...prev, techifyPackages }));
-      });
-
-      activeDataUnsubs.push(
-        unsubKPIs,
-        unsubTX,
-        unsubCamp,
-        unsubLeads,
-        unsubTasks,
-        unsubStock,
-        unsubEvents,
-        unsubSocial,
-        unsubDesignProjects,
-        unsubDesignFolders,
-        unsubDesignBriefings,
-        unsubDesignPackages,
-        unsubDesignComments,
-        unsubMktCamp,
-        unsubMktEd,
-        unsubMktFun,
-        unsubMktEmails,
-        unsubMktCopies,
-        unsubTimeClock,
-        unsubLeadershipGoals,
-        unsubLeadershipNotices,
-        unsubSchedules,
-        unsubProspectionDemands,
-        unsubProspectionContracts,
-        unsubTechifyPackages
-      );
-    };
-
     const resolveActiveUser = async () => {
       clearSubscriptions();
-      activeDataUnsubs.forEach((u) => u());
-      activeDataUnsubs = [];
 
       const currentAuthUser = auth.currentUser;
 
@@ -315,7 +246,7 @@ export default function App() {
                 : activeUid!;
             if (targetWorkspace !== lastSubscribedDataUid) {
               lastSubscribedDataUid = targetWorkspace;
-              initDataSubscriptions(targetWorkspace);
+              setDataOwnerUid(targetWorkspace);
             }
           } else if (activeUserObj) {
             // When no canonical /users/{auth.uid} document exists, create
@@ -327,7 +258,7 @@ export default function App() {
               setUserProfile(profile);
               if (activeUid !== lastSubscribedDataUid) {
                 lastSubscribedDataUid = activeUid!;
-                initDataSubscriptions(activeUid!);
+                setDataOwnerUid(activeUid!);
               }
             } catch (error) {
               console.error('Falha ao inicializar o perfil isolado:', error);
@@ -335,9 +266,10 @@ export default function App() {
             }
           }
         });
-        unsubs.push(unsubProfile, () => activeDataUnsubs.forEach((u) => u()));
+        unsubs.push(unsubProfile);
       } else {
         setUserProfile(null);
+        setDataOwnerUid(null);
       }
     };
 
@@ -358,6 +290,119 @@ export default function App() {
       clearSubscriptions();
     };
   }, []);
+
+  // Escutas por-tela (item 3): só as coleções da tela aberta ficam ativas.
+  // Ao trocar de tela as escutas anteriores são canceladas; os dados já
+  // carregados ficam em cache no state (sem tela em branco ao voltar).
+  useEffect(() => {
+    if (!dataOwnerUid) return;
+    const collections = VIEW_COLLECTIONS[state.activeView] || [];
+    const unsubs = collections.map((collectionName) =>
+      subscribeToUserCollection(
+        dataOwnerUid,
+        collectionName,
+        (items: unknown[]) => {
+          setState((prev) => ({ ...prev, [collectionName]: items }) as AppState);
+        },
+        undefined,
+        { limitCount: DATA_COLLECTION_LIMIT }
+      )
+    );
+    return () => {
+      unsubs.forEach((fn) => {
+        try {
+          fn();
+        } catch (e) {
+          console.warn('Error clearing sub:', e);
+        }
+      });
+    };
+  }, [dataOwnerUid, state.activeView]);
+
+  // O modal Bater Ponto abre de qualquer tela e precisa dos registros de
+  // ponto + escalas; assina os dois enquanto estiver aberto (fora do ponto).
+  useEffect(() => {
+    if (!showPunchModal || !dataOwnerUid || state.activeView === 'ponto') return;
+    const unsubs = (['timeClockRecords', 'employeeWorkSchedules'] as const).map((collectionName) =>
+      subscribeToUserCollection(
+        dataOwnerUid,
+        collectionName,
+        (items: unknown[]) => {
+          setState((prev) => ({ ...prev, [collectionName]: items }) as AppState);
+        },
+        undefined,
+        { limitCount: DATA_COLLECTION_LIMIT }
+      )
+    );
+    return () => {
+      unsubs.forEach((fn) => {
+        try {
+          fn();
+        } catch (e) {
+          console.warn('Error clearing sub:', e);
+        }
+      });
+    };
+  }, [showPunchModal, dataOwnerUid, state.activeView]);
+
+  // Sininho: libera o áudio na primeira interação (regra de autoplay) e
+  // toca o som quando chega mensagem nova de outra pessoa.
+  useEffect(() => {
+    ensureNotificationAudioUnlocked();
+  }, []);
+  const seenChatMessageIdsRef = useRef<Set<string>>(new Set());
+  const chatSoundPrimedRef = useRef(false);
+  useEffect(() => {
+    const messages = state.chatMessages || [];
+    if (!chatSoundPrimedRef.current) {
+      // Primeira carga: marca tudo como visto sem tocar som.
+      seenChatMessageIdsRef.current = new Set(messages.map((m) => m.id));
+      chatSoundPrimedRef.current = true;
+      return;
+    }
+    const freshFromOthers = messages.filter(
+      (m) => !m.isDeleted && m.senderUid && m.senderUid !== user?.uid && !seenChatMessageIdsRef.current.has(m.id)
+    );
+    messages.forEach((m) => seenChatMessageIdsRef.current.add(m.id));
+    // Nunca toca para mensagem enviada pelo próprio usuário.
+    if (freshFromOthers.length > 0) {
+      playNotificationSound();
+    }
+  }, [state.chatMessages, user?.uid]);
+
+  // Mensagens de chat não lidas, de outras pessoas, para o sininho.
+  const myEmailForChat = (userProfile?.email || user?.email || '').toLowerCase().trim();
+  const unreadChatNotifications: ChatNotificationItem[] = useMemo(() => {
+    if (!myEmailForChat) return [];
+    return (state.chatMessages || [])
+      .filter(
+        (m) =>
+          !m.isDeleted &&
+          m.senderUid &&
+          m.senderUid !== user?.uid &&
+          !(m.readBy && m.readBy[myEmailForChat])
+      )
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+      .slice(0, 8)
+      .map((m) => ({
+        id: m.id,
+        channelId: m.channelId,
+        senderUid: m.senderUid,
+        senderName: m.senderName || 'Equipe',
+        senderEmail: m.senderEmail || '',
+        text: m.type === 'text' ? m.text : m.type === 'image' ? '📷 Enviou uma imagem' : m.type === 'audio' ? '🎙️ Enviou um áudio' : m.text,
+        createdAt: m.createdAt || '',
+      }));
+  }, [state.chatMessages, myEmailForChat, user?.uid]);
+
+  const handleOpenChatNotification = (notification: ChatNotificationItem) => {
+    setPendingChatChannel({
+      channelId: notification.channelId,
+      directEmail: notification.channelId.startsWith('dm_') ? notification.senderEmail : undefined,
+    });
+    setView('chat');
+    void handleMarkChannelAsRead(notification.channelId);
+  };
 
   // Determine if Trial is expired
   const isTrialExpired =
@@ -1586,6 +1631,10 @@ export default function App() {
 
   const currentEmail = userProfile?.email || user?.email || '';
   const isMasterUser = isUserMasterAdmin(userProfile || effectiveProfile, currentEmail);
+  // Item 5: o banner de erro do Firestore é SÓ para o dono (Rick). Outros
+  // usuários nunca veem — o erro, quando existe, é problema de regra/conta
+  // e só quem pode resolver é o dono.
+  const isAgencyOwner = user?.uid === AGENCY_OWNER_UID;
   const isCurrentViewLocked =
     isMasterUser
       ? false
@@ -1599,6 +1648,8 @@ export default function App() {
         agencyName={effectiveProfile.agencyName || state.organization.agencyName}
         userProfile={effectiveProfile}
         activeView={state.activeView}
+        chatNotifications={unreadChatNotifications}
+        onOpenChatNotification={handleOpenChatNotification}
         onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
         onOpenDocs={() => setShowDocsModal(true)}
         onOpenUpgradeModal={() => setShowUpgradeModal(true)}
@@ -1608,7 +1659,8 @@ export default function App() {
       />
 
       {/* Firestore permission errors must never advise opening the database publicly. */}
-      {firestorePermissionNotice && (
+      {/* Item 5: aviso SÓ para o dono — outros usuários nunca veem. */}
+      {firestorePermissionNotice && isAgencyOwner && (
         <div className="bg-amber-500/10 border-b border-amber-500/20 px-4 py-3 text-xs text-amber-200 z-30 shrink-0 flex items-center justify-between gap-3">
           <span>O Firestore negou acesso. Confira o login e as permissões da conta no Firebase.
             Não publique regras abertas.</span>
@@ -1916,6 +1968,9 @@ export default function App() {
                   onDeleteMessage={handleDeleteChatMessage}
                   onCreateChannel={handleCreateChatChannel}
                   onMarkChannelAsRead={handleMarkChannelAsRead}
+                  focusedChannelId={pendingChatChannel?.channelId ?? null}
+                  focusedDirectEmail={pendingChatChannel?.directEmail ?? null}
+                  onFocusedChannelConsumed={() => setPendingChatChannel(null)}
                 />
               )}
 

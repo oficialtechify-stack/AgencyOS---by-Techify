@@ -63,6 +63,10 @@ interface EmpresaChatViewProps {
   onDeleteMessage: (msgId: string) => Promise<void>;
   onCreateChannel: (channel: Omit<ChatChannel, 'id' | 'createdAt'>) => Promise<void>;
   onMarkChannelAsRead: (channelId: string) => void;
+  // Abertura vinda do sininho: foca o canal da mensagem e consome o pedido.
+  focusedChannelId?: string | null;
+  focusedDirectEmail?: string | null;
+  onFocusedChannelConsumed?: () => void;
 }
 
 // Built-in company default channels
@@ -134,6 +138,9 @@ export const EmpresaChatView: React.FC<EmpresaChatViewProps> = ({
   onDeleteMessage,
   onCreateChannel,
   onMarkChannelAsRead,
+  focusedChannelId = null,
+  focusedDirectEmail = null,
+  onFocusedChannelConsumed,
 }) => {
   // Merge system channels with custom user channels
   const effectiveChannels = [...DEFAULT_CHANNELS, ...channels];
@@ -206,6 +213,29 @@ export const EmpresaChatView: React.FC<EmpresaChatViewProps> = ({
   // Active channel / DM selection
   const [activeChannelId, setActiveChannelId] = useState<string>('grp_geral');
   const [activeRecipient, setActiveRecipient] = useState<FirestoreUserProfile | null>(null);
+
+  // Abertura vinda do sininho: foca o canal da mensagem (grupo ou DM).
+  // Num DM o id é determinístico (dm_<email1>_<email2>), então também
+  // resolve o outro participante para destacar a conversa na lista.
+  const lastAppliedFocusedChannel = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusedChannelId) {
+      lastAppliedFocusedChannel.current = null;
+      return;
+    }
+    if (focusedChannelId === lastAppliedFocusedChannel.current) return;
+    lastAppliedFocusedChannel.current = focusedChannelId;
+    setActiveChannelId(focusedChannelId);
+    if (focusedChannelId.startsWith('dm_') && focusedDirectEmail) {
+      const other = teamList.find(
+        (u) => (u.email || '').toLowerCase().trim() === focusedDirectEmail.toLowerCase().trim()
+      );
+      setActiveRecipient(other || null);
+    } else {
+      setActiveRecipient(null);
+    }
+    onFocusedChannelConsumed?.();
+  }, [focusedChannelId, focusedDirectEmail, onFocusedChannelConsumed, teamList]);
 
   // Message inputs
   const [inputText, setInputText] = useState('');
@@ -1384,6 +1414,13 @@ export const EmpresaChatView: React.FC<EmpresaChatViewProps> = ({
           onClose={() => setInspectedUser(null)}
           onStartChat={(target) => handleSelectDirectChat(target)}
           timeClockRecords={timeClockRecords}
+          isOwnBadge={
+            (inspectedUser.uid !== undefined &&
+              userProfile?.uid !== undefined &&
+              inspectedUser.uid === userProfile.uid) ||
+            ((inspectedUser.email || '').toLowerCase().trim() !== '' &&
+              (inspectedUser.email || '').toLowerCase().trim() === myEmail)
+          }
         />
       )}
     </div>

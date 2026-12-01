@@ -634,6 +634,18 @@ export interface ChatChannel {
   unreadCount?: number;
 }
 
+// Item de notificação do sininho: uma mensagem de chat não lida, de outra
+// pessoa. O sininho abre o chat direto nesse canal (channelId).
+export interface ChatNotificationItem {
+  id: string;
+  channelId: string;
+  senderUid: string;
+  senderName: string;
+  senderEmail: string;
+  text: string;
+  createdAt: string;
+}
+
 export interface AppState {
   activeView: ViewType;
   organization: OrganizationState;

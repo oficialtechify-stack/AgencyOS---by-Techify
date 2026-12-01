@@ -17,6 +17,7 @@ export const VIEW_TO_PERMISSION_KEY: Partial<Record<ViewType, string>> = {
   'social-hub': 'socialMediaHub',
   estoque: 'gestaoEstoque',
   kanban: 'kanbanProjetos',
+  chat: 'chatEmpresa',
 };
 
 export interface SystemModuleInfo {
@@ -55,6 +56,13 @@ export const ALL_SYSTEM_MODULES: SystemModuleInfo[] = [
     category: 'Gestão & Projetos',
     description: 'Registro biométrico e geolocalizado de jornada, espelho de ponto e horas trabalhadas',
     iconName: 'Clock',
+  },
+  {
+    id: 'chat',
+    name: 'Chat da empresa',
+    category: 'Principal',
+    description: 'Conversa da equipe em tempo real, canais por setor e mensagens diretas',
+    iconName: 'MessageSquare',
   },
   {
     id: 'kpis',

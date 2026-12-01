@@ -25,6 +25,10 @@ interface UserBadgeModalProps {
   onClose: () => void;
   onStartChat?: (user: FirestoreUserProfile) => void;
   timeClockRecords?: TimeClockRecord[];
+  // Item 6: só a própria pessoa pode trocar/remover a própria foto. Quando
+  // o crachá é de outra pessoa, o upload e o lixinho somem. Default false
+  // (seguro): sem essa prop, nada de edição aparece.
+  isOwnBadge?: boolean;
 }
 
 export const UserBadgeModal: React.FC<UserBadgeModalProps> = ({
@@ -32,6 +36,7 @@ export const UserBadgeModal: React.FC<UserBadgeModalProps> = ({
   onClose,
   onStartChat,
   timeClockRecords = [],
+  isOwnBadge = false,
 }) => {
   const [copiedEmail, setCopiedEmail] = React.useState(false);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
@@ -44,6 +49,9 @@ export const UserBadgeModal: React.FC<UserBadgeModalProps> = ({
   if (!user) return null;
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    // Defesa em profundidade: mesmo sem o botão na tela, outra pessoa não
+    // pode trocar a foto por aqui.
+    if (!isOwnBadge) return;
     const file = e.target.files?.[0];
     if (!file || !user) return;
     setIsUploadingPhoto(true);
@@ -61,6 +69,7 @@ export const UserBadgeModal: React.FC<UserBadgeModalProps> = ({
   };
 
   const handleRemovePhoto = async () => {
+    if (!isOwnBadge) return;
     if (!user) return;
     setIsUploadingPhoto(true);
     try {
@@ -241,7 +250,8 @@ export const UserBadgeModal: React.FC<UserBadgeModalProps> = ({
                   </div>
                 )}
 
-                {/* Upload Overlay */}
+                {/* Upload Overlay — só no próprio crachá */}
+                {isOwnBadge && (
                 <label
                   className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center cursor-pointer text-white text-[10px] font-bold p-1 text-center"
                   title="Clique para enviar a foto real do colaborador"
@@ -260,10 +270,11 @@ export const UserBadgeModal: React.FC<UserBadgeModalProps> = ({
                     className="hidden"
                   />
                 </label>
+                )}
               </div>
 
-              {/* Remove Photo quick button if photo exists */}
-              {liveAvatar && (
+              {/* Remove Photo quick button if photo exists — só no próprio crachá */}
+              {isOwnBadge && liveAvatar && (
                 <button
                   type="button"
                   onClick={handleRemovePhoto}

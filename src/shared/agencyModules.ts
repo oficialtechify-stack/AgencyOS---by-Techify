@@ -25,6 +25,7 @@ export const EMPLOYEE_MODULE_IDS = [
   'relatorios',
   'calculadora-roi',
   'ia-consultora',
+  'chat',
 ] as const;
 export const DEFAULT_EMPLOYEE_MODULES: string[] = ['dashboard', 'kanban', 'agenda', 'ponto'];
 export const EMPLOYEE_MODULE_SET: ReadonlySet<string> = new Set(EMPLOYEE_MODULE_IDS);

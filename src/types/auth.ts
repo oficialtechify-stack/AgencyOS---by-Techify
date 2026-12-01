@@ -16,6 +16,7 @@ export interface UserPermissions {
   socialMediaHub: boolean;
   gestaoEstoque: boolean;
   kanbanProjetos: boolean;
+  chatEmpresa: boolean;
 }
 
 export interface UserProfile {
