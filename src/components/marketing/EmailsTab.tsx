@@ -35,7 +35,7 @@ export const EmailsTab: React.FC<EmailsTabProps> = ({
       <TabGuideBanner
         title="Automações de E-mail & Réguas de Nutrição"
         badge="Automação & Retenção"
-        description="Acompanhe sequências de nutrição, fluxos de boas-vindas, onboarding e reengajamento de leads monitorando aberturas e cliques."
+        description="Planeje sequências de nutrição, fluxos de boas-vindas, onboarding e reengajamento de leads. Os fluxos abaixo são planejamento — nenhum e-mail é enviado automaticamente; o envio depende da integração com o Gmail, ainda não ligada."
         tips={[
           {
             label: '1. Evento Gatilho',

@@ -257,9 +257,8 @@ app.post('/api/ai/social-caption', async (req, res) => {
 app.post('/api/ai/lead-scraper', async (req, res) => {
   try {
     const { segment, city } = req.body;
-    const gemini = await getGeminiClient();
     const { scrapeRealLeads } = await import('../src/server/leadScraperEngine.js');
-    const result = await scrapeRealLeads(segment, city, gemini || undefined);
+    const result = await scrapeRealLeads(segment, city);
     res.json(result);
   } catch {
     res.status(500).json({ error: 'Erro ao buscar leads.' });

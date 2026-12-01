@@ -341,9 +341,6 @@ export const LandingView: React.FC<LandingViewProps> = ({
           <span className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-white" /> Suporte em português
           </span>
-          <span className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-white" /> Cancelamento em 1 clique
-          </span>
         </div>
       </section>
 

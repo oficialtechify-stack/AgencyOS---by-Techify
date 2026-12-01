@@ -331,7 +331,7 @@ Inclua:
         return res.status(400).json({ error: 'Segmento e cidade são obrigatórios.' });
       }
 
-      const result = await scrapeRealLeads(segment, city, ai);
+      const result = await scrapeRealLeads(segment, city);
       return res.json(result);
     } catch (error: any) {
       console.error('Fatal error in /api/ai/lead-scraper:', error);

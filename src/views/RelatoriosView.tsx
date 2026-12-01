@@ -197,8 +197,7 @@ export const RelatoriosView: React.FC<RelatoriosViewProps> = ({
         </div>
         <h2 className="text-xl font-black text-white">Exporte relatórios completos em formato .txt</h2>
         <p className="text-xs text-neutral-400">
-          Gere arquivos de texto formatados para backup local, auditoria interna ou envio rápido por
-          email.
+          Gere arquivos de texto formatados para backup local e auditoria interna.
         </p>
       </div>
 

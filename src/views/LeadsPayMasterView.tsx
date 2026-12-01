@@ -32,8 +32,6 @@ import {
   Settings,
   LayoutDashboard,
   FileCode,
-  Eye,
-  EyeOff,
 } from 'lucide-react';
 import { db, FirestoreUserProfile } from '../lib/firebase';
 import { isUserMasterAdmin } from '../lib/permissions';
@@ -107,8 +105,6 @@ export const LeadsPayMasterView: React.FC<LeadsPayMasterViewProps> = ({
 
   // UI state
   const [copiedUrl, setCopiedUrl] = useState(false);
-  const [copiedSecret, setCopiedSecret] = useState(false);
-  const [showSecret, setShowSecret] = useState(false);
   const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
   const [selectedEventFilter, setSelectedEventFilter] = useState<string>('all');
 
@@ -209,7 +205,6 @@ export const LeadsPayMasterView: React.FC<LeadsPayMasterViewProps> = ({
       ? `${window.location.origin}/api/webhooks/leadspay`
       : '/api/webhooks/leadspay';
 
-  const webhookSecret = 'leadspay_sec_live_981a772f91bc';
 
   const handleCopyUrl = () => {
     navigator.clipboard.writeText(webhookUrl);
@@ -217,11 +212,6 @@ export const LeadsPayMasterView: React.FC<LeadsPayMasterViewProps> = ({
     setTimeout(() => setCopiedUrl(false), 2500);
   };
 
-  const handleCopySecret = () => {
-    navigator.clipboard.writeText(webhookSecret);
-    setCopiedSecret(true);
-    setTimeout(() => setCopiedSecret(false), 2500);
-  };
 
   // Toggle Company Status
   const handleToggleCompanyStatus = async (comp: LeadsPayCompany) => {
@@ -837,28 +827,9 @@ export const LeadsPayMasterView: React.FC<LeadsPayMasterViewProps> = ({
                 <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider block mb-1.5">
                   Chave Secreta de Assinatura (Webhook Secret):
                 </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type={showSecret ? 'text' : 'password'}
-                    readOnly
-                    value={webhookSecret}
-                    className="w-full bg-black/60 border border-neutral-800 rounded-lg px-3 py-2 text-xs font-mono text-neutral-200 focus:outline-none select-all"
-                  />
-                  <button
-                    onClick={() => setShowSecret(!showSecret)}
-                    className="p-2 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs font-bold transition-colors cursor-pointer"
-                    title={showSecret ? 'Ocultar Secret' : 'Visualizar Secret'}
-                  >
-                    {showSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                  <button
-                    onClick={handleCopySecret}
-                    className="px-3.5 py-2 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-bold transition-colors shrink-0 flex items-center gap-1.5 cursor-pointer"
-                  >
-                    {copiedSecret ? <Check className="w-3.5 h-3.5 text-lime-400" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedSecret ? 'Copiado!' : 'Copiar'}</span>
-                  </button>
-                </div>
+                <p className="text-xs text-neutral-400">
+                  A chave secreta vive só no servidor (variável LEADSPAY_WEBHOOK_SECRET na Vercel) e nunca aparece no painel. Para trocar a chave, gere uma nova no LeadsPay e atualize a variável no servidor.
+                </p>
               </div>
             </div>
           </div>

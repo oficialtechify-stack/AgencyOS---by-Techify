@@ -26,7 +26,6 @@ import {
   Plus,
   Layers,
   Maximize2,
-  Check,
   Instagram,
   Link as LinkIcon,
   User,
@@ -40,7 +39,7 @@ import {
   DesignChannel,
   DesignCategory,
 } from '../../types';
-import { FirestoreUserProfile } from '../../lib/firebase';
+import { FirestoreUserProfile, auth } from '../../lib/firebase';
 import {
   canUserEditDesigns,
   canUserApproveDesigns,
@@ -213,9 +212,8 @@ export const DesignerModals: React.FC<DesignerModalsProps> = ({
   }, [projectToEdit]);
 
   // ==========================================
-  // Form State: Post / Publish Flow
+  // Form State: Post / Publish Flow (via SocialHub, Instagram)
   // ==========================================
-  const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>(['Instagram']);
   const [postMode, setPostMode] = useState<'agora' | 'agendar'>('agora');
   const [scheduledDate, setScheduledDate] = useState(
     new Date(Date.now() + 86400000).toISOString().split('T')[0]
@@ -594,22 +592,62 @@ export const DesignerModals: React.FC<DesignerModalsProps> = ({
   };
 
   // ==========================================
-  // Submit: Post / Publish
+  // Submit: enviar a arte para o SocialHub (Instagram)
+  // A publicação de verdade acontece no SocialHub, confirmada pela API
+  // da Meta. Aqui NÃO marcamos nada como "postado": criamos um rascunho
+  // real no SocialHub e registramos o envio no projeto.
   // ==========================================
+  const postSocialDraft = async (caption: string, imageUrl: string, scheduledAt: string) => {
+    await auth.authStateReady();
+    const user = auth.currentUser;
+    if (!user) throw Error('Entre na sua conta AgencyOS para enviar ao SocialHub.');
+    const token = await user.getIdToken();
+    const response = await fetch('/api/social/drafts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ platform: 'instagram', caption, imageUrl, scheduledAt }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw Error(data.error || 'Não foi possível enviar ao SocialHub.');
+    return data;
+  };
+
   const handleConfirmPost = async () => {
     if (!projectToPost) return;
+    const isScheduled = postMode === 'agendar';
+    const caption = `${projectToPost.copyText || ''}${projectToPost.hashtags ? `\n\n${projectToPost.hashtags}` : ''}`.trim();
+    if (!caption) {
+      showToast('Escreva a legenda antes de enviar ao SocialHub.');
+      return;
+    }
+    const images = getProjectImages(projectToPost);
+    const imageUrl = images.length > 0 ? images[0] : '';
+    let scheduledAt = '';
+    if (isScheduled) {
+      if (!scheduledDate || !scheduledTime) {
+        showToast('Escolha a data e o horário do agendamento.');
+        return;
+      }
+      const when = new Date(`${scheduledDate}T${scheduledTime}:00`);
+      if (!Number.isFinite(when.getTime()) || when.getTime() < Date.now() + 60000) {
+        showToast('Escolha uma data e horário no futuro (mínimo 1 minuto).');
+        return;
+      }
+      scheduledAt = when.toISOString();
+    }
+
     setIsPosting(true);
 
     try {
-      const isNow = postMode === 'agora';
+      await postSocialDraft(caption, imageUrl, scheduledAt);
+
+      // Enviado ao SocialHub — NÃO é "postado": a publicação só acontece
+      // no SocialHub, confirmada pela API da Meta.
       const postUpdates: Partial<DesignProject> = {
-        postStatus: isNow ? 'postado' : 'agendado',
-        status: isNow ? 'entregue' : projectToPost.status,
-        postPlatforms: selectedPlatforms,
-        postedAt: isNow ? new Date().toISOString() : undefined,
-        postedBy: userProfile?.name || 'Equipe de Marketing',
-        scheduledPostDate: isNow ? undefined : scheduledDate,
-        scheduledPostTime: isNow ? undefined : scheduledTime,
+        postStatus: isScheduled ? 'agendado' : 'enviado',
+        postPlatforms: ['Instagram'],
+        scheduledPostDate: isScheduled ? scheduledDate : undefined,
+        scheduledPostTime: isScheduled ? scheduledTime : undefined,
         updatedAt: new Date().toISOString(),
       };
 
@@ -623,17 +661,17 @@ export const DesignerModals: React.FC<DesignerModalsProps> = ({
           authorName: userProfile?.name || 'Sistema de Publicação',
           authorEmail: userProfile?.email || '',
           authorRole: 'designer',
-          text: isNow
-            ? `🚀 [POST PUBLICADO] Arte postada em: ${selectedPlatforms.join(', ')} por ${userProfile?.name || 'Equipe'}`
-            : `📅 [POST AGENDADO] Agendado para ${scheduledDate} às ${scheduledTime} em: ${selectedPlatforms.join(', ')}`,
+          text: isScheduled
+            ? `📅 [AGENDADO NO SOCIALHUB] Rascunho criado no SocialHub para ${scheduledDate} às ${scheduledTime} (Instagram). A publicação depende do agendador do SocialHub estar ativo.`
+            : `📤 [ENVIADO AO SOCIALHUB] Rascunho criado no SocialHub (Instagram). Publique por lá — a confirmação vem da API da Meta.`,
           timestamp: new Date().toISOString(),
         });
       }
 
       showToast(
-        isNow
-          ? `Arte "${projectToPost.title}" publicada com sucesso em ${selectedPlatforms.join(', ')}!`
-          : `Arte "${projectToPost.title}" agendada para ${scheduledDate} às ${scheduledTime}!`
+        isScheduled
+          ? `Arte "${projectToPost.title}" agendada no SocialHub para ${scheduledDate} às ${scheduledTime}.`
+          : `Arte "${projectToPost.title}" enviada ao SocialHub. Publique por lá para confirmar no Instagram.`
       );
 
       if (selectedProjectForDetail && selectedProjectForDetail.id === projectToPost.id) {
@@ -644,9 +682,9 @@ export const DesignerModals: React.FC<DesignerModalsProps> = ({
       }
 
       setProjectToPost(null);
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      showToast('Erro ao publicar post.');
+      showToast(err?.message || 'Erro ao enviar ao SocialHub.');
     } finally {
       setIsPosting(false);
     }
@@ -1605,7 +1643,7 @@ export const DesignerModals: React.FC<DesignerModalsProps> = ({
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL 3: PUBLICAR / POSTAR NAS REDES */}
+      {/* MODAL 3: ENVIAR PARA O SOCIALHUB (INSTAGRAM) */}
       {/* ========================================================================= */}
       {projectToPost && (
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
@@ -1622,9 +1660,9 @@ export const DesignerModals: React.FC<DesignerModalsProps> = ({
                 <Send className="w-6 h-6 stroke-[2.2]" />
               </div>
               <div>
-                <h3 className="text-lg font-black text-white">Publicar / Agendar Postagem</h3>
+                <h3 className="text-lg font-black text-white">Enviar para o SocialHub</h3>
                 <p className="text-xs text-neutral-400">
-                  Transfira a arte e a legenda diretamente para as redes sociais ou agende a postagem.
+                  A arte e a legenda vão para o SocialHub como rascunho do Instagram. A publicação é feita e confirmada por lá, pela API oficial da Meta.
                 </p>
               </div>
             </div>
@@ -1654,48 +1692,14 @@ export const DesignerModals: React.FC<DesignerModalsProps> = ({
               </div>
             </div>
 
-            {/* Select Destination Platforms */}
-            <div className="space-y-2">
-              <label className="block text-neutral-300 font-bold text-xs">
-                Selecione as Redes de Destino:
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {[
-                  'Instagram Feed',
-                  'Instagram Stories',
-                  'Facebook',
-                  'LinkedIn',
-                  'TikTok',
-                  'WhatsApp',
-                ].map((plat) => {
-                  const isSelected = selectedPlatforms.includes(plat);
-                  return (
-                    <button
-                      key={plat}
-                      type="button"
-                      onClick={() => {
-                        setSelectedPlatforms((prev) =>
-                          isSelected ? prev.filter((p) => p !== plat) : [...prev, plat]
-                        );
-                      }}
-                      className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors ${
-                        isSelected
-                          ? 'bg-neutral-800 border-white text-white'
-                          : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:text-white'
-                      }`}
-                    >
-                      <div
-                        className={`w-3.5 h-3.5 rounded flex items-center justify-center border ${
-                          isSelected ? 'bg-white border-white text-black' : 'border-neutral-700'
-                        }`}
-                      >
-                        {isSelected && <Check className="w-2.5 h-2.5 stroke-[4]" />}
-                      </div>
-                      <span>{plat}</span>
-                    </button>
-                  );
-                })}
+            {/* Destino fixo: Instagram via SocialHub */}
+            <div className="p-3 bg-neutral-950 rounded-2xl border border-neutral-800 space-y-1">
+              <div className="font-bold text-white text-xs flex items-center gap-2">
+                <Instagram className="w-4 h-4" /> Destino: Instagram
               </div>
+              <p className="text-[11px] text-neutral-400">
+                Só o Instagram está ligado ao SocialHub. Nada aqui marca a arte como publicada sozinha — o status muda para "enviado" e a publicação é confirmada no SocialHub.
+              </p>
             </div>
 
             {/* Mode: Post Now vs Schedule */}
@@ -1709,9 +1713,9 @@ export const DesignerModals: React.FC<DesignerModalsProps> = ({
                     : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:text-white'
                 }`}
               >
-                <div className="text-sm mb-0.5">⚡ Postar Agora</div>
+                <div className="text-sm mb-0.5">📤 Enviar agora</div>
                 <span className="text-[10px] text-neutral-400 font-normal">
-                  Marcar como publicado imediatamente
+                  Criar rascunho no SocialHub agora
                 </span>
               </button>
 
@@ -1724,9 +1728,9 @@ export const DesignerModals: React.FC<DesignerModalsProps> = ({
                     : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:text-white'
                 }`}
               >
-                <div className="text-sm mb-0.5">📅 Agendar Publicação</div>
+                <div className="text-sm mb-0.5">📅 Agendar no SocialHub</div>
                 <span className="text-[10px] text-neutral-400 font-normal">
-                  Definir data e horário futuro
+                  Criar rascunho agendado no SocialHub
                 </span>
               </button>
             </div>
@@ -1787,7 +1791,7 @@ export const DesignerModals: React.FC<DesignerModalsProps> = ({
                   className="px-3 py-1.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-neutral-200 border border-neutral-800 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Share2 className="w-3.5 h-3.5 text-white" />
-                  <span>Disparar WhatsApp</span>
+                  <span>Compartilhar no WhatsApp</span>
                 </button>
 
                 <button
@@ -1811,12 +1815,12 @@ export const DesignerModals: React.FC<DesignerModalsProps> = ({
               </button>
               <button
                 type="button"
-                disabled={isPosting || selectedPlatforms.length === 0}
+                disabled={isPosting}
                 onClick={handleConfirmPost}
                 className="px-6 py-2.5 rounded-xl bg-white hover:bg-neutral-200 disabled:opacity-50 text-black font-black text-xs cursor-pointer shadow-lg flex items-center gap-2 transition-colors"
               >
                 <Send className="w-4 h-4 stroke-[2.5]" />
-                <span>{postMode === 'agora' ? 'Confirmar Publicação' : 'Confirmar Agendamento'}</span>
+                <span>{postMode === 'agora' ? 'Enviar ao SocialHub' : 'Agendar no SocialHub'}</span>
               </button>
             </div>
           </div>
@@ -1934,6 +1938,11 @@ export const DesignerModals: React.FC<DesignerModalsProps> = ({
                       <CheckCircle2 className="w-3.5 h-3.5" /> Postado
                     </span>
                   )}
+                  {selectedProjectForDetail.postStatus === 'enviado' && (
+                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-neutral-900 text-neutral-300 border border-neutral-700 flex items-center gap-1">
+                      <Send className="w-3.5 h-3.5" /> Enviado ao SocialHub
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -2026,7 +2035,7 @@ export const DesignerModals: React.FC<DesignerModalsProps> = ({
                         className="px-3 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer border border-neutral-700 transition-colors"
                       >
                         <Send className="w-3.5 h-3.5 stroke-[2.5]" />
-                        <span>Publicar / Postar</span>
+                        <span>Enviar para publicar</span>
                       </button>
                     )}
                   </div>

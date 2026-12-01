@@ -101,6 +101,7 @@ export const CreativesTab: React.FC<CreativesTabProps> = ({
         postFilter === 'todos' ||
         (postFilter === 'postado' && p.postStatus === 'postado') ||
         (postFilter === 'agendado' && p.postStatus === 'agendado') ||
+        (postFilter === 'enviado' && p.postStatus === 'enviado') ||
         (postFilter === 'nao_postado' && (!p.postStatus || p.postStatus === 'nao_postado'));
 
       const matchesChannel = channelFilter === 'todos' || p.channel === channelFilter;
@@ -123,6 +124,13 @@ export const CreativesTab: React.FC<CreativesTabProps> = ({
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-neutral-900 text-neutral-300 border border-neutral-700">
           <Calendar className="w-3 h-3" /> Agendado
+        </span>
+      );
+    }
+    if (p.postStatus === 'enviado') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-neutral-900 text-neutral-300 border border-neutral-700">
+          <Send className="w-3 h-3" /> Enviado ao SocialHub
         </span>
       );
     }
@@ -204,6 +212,7 @@ export const CreativesTab: React.FC<CreativesTabProps> = ({
             <option value="todos">Postagem: Todas</option>
             <option value="postado">✅ Postados</option>
             <option value="agendado">📅 Agendados</option>
+            <option value="enviado">📤 Enviados ao SocialHub</option>
             <option value="nao_postado">⏳ Não Postados</option>
           </select>
 

@@ -257,7 +257,7 @@ export interface DesignProject {
   reviewedAt?: string;
   approved: boolean;
   commentsCount?: number;
-  postStatus?: 'nao_postado' | 'agendado' | 'postado';
+  postStatus?: 'nao_postado' | 'agendado' | 'postado' | 'enviado';
   postedAt?: string;
   postedBy?: string;
   postPlatforms?: string[];

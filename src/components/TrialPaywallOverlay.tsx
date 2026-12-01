@@ -95,7 +95,6 @@ export const TrialPaywallOverlay: React.FC<TrialPaywallOverlayProps> = ({
         'Tudo do Plano Pro',
         'Multi-Usuários Ilimitados',
         'Relatórios White-Label com Logotipo',
-        'Suporte VIP Prioritário WhatsApp',
         'Gerente de Contas Dedicado',
       ],
       isPopular: false,

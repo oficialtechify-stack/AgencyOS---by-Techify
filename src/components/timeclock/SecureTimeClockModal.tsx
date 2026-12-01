@@ -125,20 +125,17 @@ export const SecureTimeClockModal: React.FC<SecureTimeClockModalProps> = ({
           latitude: pos.coords.latitude,
           longitude: pos.coords.longitude,
           accuracy: Math.round(pos.coords.accuracy),
-          city: 'Auditado via GPS de Alta Precisão',
+          // Sem nome de cidade: o GPS dá coordenadas, não o nome do lugar.
+          city: undefined,
         });
         setGeoStatus('success');
       },
       (err) => {
         console.warn('Geolocation warning:', err.message);
         setGeoStatus('denied');
-        setGeoError('GPS não liberado. Ponto será registrado com IP e carimbo de segurança.');
-        setLocation({
-          latitude: -23.5505,
-          longitude: -46.6333,
-          accuracy: 100,
-          city: 'São Paulo, BR (Auditado via Rede)',
-        });
+        setGeoError('GPS não liberado. O ponto será registrado sem localização.');
+        // Sem GPS, sem localização: nunca inventar coordenadas de outra cidade.
+        setLocation(null);
       },
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
     );
@@ -367,7 +364,7 @@ export const SecureTimeClockModal: React.FC<SecureTimeClockModalProps> = ({
             latitude: location.latitude,
             longitude: location.longitude,
             accuracy: location.accuracy,
-            city: location.city || 'Auditado via GPS',
+            city: location.city,
           }
         : undefined,
       deviceInfo,
@@ -705,7 +702,9 @@ export const SecureTimeClockModal: React.FC<SecureTimeClockModalProps> = ({
                     <div className="text-left">
                       <span className="text-xs font-bold text-white block">Localização do registro</span>
                       <span className="text-[11px] text-neutral-400 block truncate max-w-[180px]">
-                        {location?.city || 'Localizando...'}
+                        {location
+                          ? location.city || `${location.latitude.toFixed(4)}, ${location.longitude.toFixed(4)}`
+                          : 'Localizando...'}
                       </span>
                     </div>
                   </div>
@@ -715,7 +714,7 @@ export const SecureTimeClockModal: React.FC<SecureTimeClockModalProps> = ({
                     </span>
                   ) : (
                     <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                      Rede
+                      Sem GPS
                     </span>
                   )}
                 </div>
@@ -882,9 +881,15 @@ export const SecureTimeClockModal: React.FC<SecureTimeClockModalProps> = ({
                       <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto">
                         <div className="text-left sm:text-right text-[11px] text-neutral-400 font-mono">
                           <div>
-                            {rec.location?.city || 'Auditado'} (
-                            {rec.location?.latitude?.toFixed(3)},{' '}
-                            {rec.location?.longitude?.toFixed(3)})
+                            {rec.location ? (
+                              <>
+                                {rec.location.city || 'Localização por GPS'} (
+                                {rec.location.latitude?.toFixed(3)},{' '}
+                                {rec.location.longitude?.toFixed(3)})
+                              </>
+                            ) : (
+                              'Sem localização registrada'
+                            )}
                           </div>
                           {rec.notes && <div className="text-neutral-300 italic">{rec.notes}</div>}
                         </div>

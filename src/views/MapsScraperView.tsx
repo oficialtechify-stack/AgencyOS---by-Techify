@@ -357,7 +357,7 @@ export const MapsScraperView: React.FC<MapsScraperViewProps> = ({
               )}
             </div>
             <p className="text-xs text-neutral-400 mt-0.5">
-              Busque empresas por segmento e cidade e importe os resultados para o CRM. Os dados vêm de um cadastro de demonstração e do OpenStreetMap — confira cada lead antes de abordar.
+              Busque empresas por segmento e cidade e importe os resultados para o CRM. Os dados vêm do OpenStreetMap — telefone, Instagram e endereço só aparecem quando o lugar informou no mapa; o resto fica "—". Confira cada lead antes de abordar.
             </p>
           </div>
         </div>
@@ -897,7 +897,7 @@ export const MapsScraperView: React.FC<MapsScraperViewProps> = ({
                     type="text"
                     value={manualPhone}
                     onChange={(e) => setManualPhone(e.target.value)}
-                    placeholder="Ex: (81) 98888-1234"
+                    placeholder="Ex: (81) 90000-0000"
                     className="w-full bg-neutral-900 border border-neutral-800 focus:border-neutral-600 rounded-xl px-3 py-2 text-xs text-white outline-none font-mono"
                   />
                 </div>
