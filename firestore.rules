@@ -57,6 +57,14 @@ service cloud.firestore {
         || (signedIn() && request.auth.uid == userId && selfUpdateHasNoPrivilegeChanges());
       allow delete: if platformAdmin();
 
+      match /photogencyProjects/{projectId} {
+        // PhotoGency "Meus projetos" (§3.5): mesmo padrão das outras
+        // subcoleções de users/{uid} — dono do workspace e funcionários
+        // com agencyOwnerUid dele (mayReadWorkspace cobre os dois).
+        allow read: if mayReadWorkspace(userId);
+        allow create, update, delete: if mayReadWorkspace(userId);
+      }
+
       match /{collectionId}/{documentId} {
         allow read: if mayReadWorkspace(userId);
         // Scoped member write permissions must be implemented per module.

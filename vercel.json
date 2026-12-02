@@ -1,12 +1,23 @@
 {
   "version": 2,
   "framework": "vite",
-  "buildCommand": "vite build",
+  "buildCommand": "node scripts/verify-photocraft.mjs && vite build",
   "outputDirectory": "dist",
+  "redirects": [
+    {
+      "source": "/photocraft",
+      "destination": "/photocraft/",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/(.*)",
       "destination": "/api?__agencyRoute=$1"
+    },
+    {
+      "source": "/photocraft/app/snippets/(.*)",
+      "destination": "/photocraft/snippets/$1"
     },
     {
       "source": "/(.*)",

@@ -1,0 +1,16 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // PhotoGency "Meus projetos" (§3.5 do plano): arquivos guardados pela Vi/Rick.
+    // Caminho: photogency/{agencyOwnerUid}/{projectId}/{nome-arquivo}
+    // Leitura/escrita só com login E o agencyOwnerUid do caminho sendo o dono
+    // do workspace do solicitante (verificado via firestore.get() no doc
+    // users/{uid}) ou o próprio dono. NÃO publicar sem testar com as duas
+    // contas (Rick + Vi) — §7 (k).
+    match /photogency/{workspaceUid}/{projectId}/{fileName} {
+      allow read, write: if request.auth != null
+        && (request.auth.uid == workspaceUid
+            || firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.agencyOwnerUid == workspaceUid);
+    }
+  }
+}
