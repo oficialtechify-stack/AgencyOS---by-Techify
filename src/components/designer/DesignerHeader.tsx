@@ -11,14 +11,15 @@ import {
   Shield,
   Layers,
   Wand2,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { DesignProject, DesignFolder, DesignBriefingDemand, DesignPackage, DesignComment } from '../../types';
 import { FirestoreUserProfile } from '../../lib/firebase';
 
 interface DesignerHeaderProps {
   userProfile: FirestoreUserProfile | null;
-  activeTab: 'canva' | 'criativos' | 'briefings' | 'pastas' | 'pacotes' | 'mensagens';
-  setActiveTab: (tab: 'canva' | 'criativos' | 'briefings' | 'pastas' | 'pacotes' | 'mensagens') => void;
+  activeTab: 'canva' | 'criativos' | 'photogency' | 'briefings' | 'pastas' | 'pacotes' | 'mensagens';
+  setActiveTab: (tab: 'canva' | 'criativos' | 'photogency' | 'briefings' | 'pastas' | 'pacotes' | 'mensagens') => void;
   stats: {
     total: number;
     producao: number;
@@ -153,6 +154,18 @@ export const DesignerHeader: React.FC<DesignerHeaderProps> = ({
           >
             <Palette className="w-4 h-4" />
             <span>Mural de Criativos & Artes ({designProjectsCount})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('photogency')}
+            className={`px-4 py-2.5 rounded-xl text-xs font-black flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+              activeTab === 'photogency'
+                ? 'bg-white text-black shadow-md'
+                : 'text-neutral-400 hover:text-white hover:bg-neutral-900 border border-transparent hover:border-neutral-800'
+            }`}
+          >
+            <ImageIcon className="w-4 h-4" />
+            <span>PhotoGency</span>
           </button>
 
           <button

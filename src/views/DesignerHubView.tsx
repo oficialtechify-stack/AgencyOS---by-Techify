@@ -17,6 +17,7 @@ import { FoldersTab } from '../components/designer/FoldersTab';
 import { PackagesTab } from '../components/designer/PackagesTab';
 import { ChatTab } from '../components/designer/ChatTab';
 import { CanvaStudio } from '../components/designer/canva/CanvaStudio';
+import { PhotoGencyTab } from '../components/designer/PhotoGencyTab';
 import { DesignerModals } from '../components/designer/DesignerModals';
 
 interface DesignerHubViewProps {
@@ -90,7 +91,7 @@ export const DesignerHubView: React.FC<DesignerHubViewProps> = ({
 }) => {
   // Navigation Tabs
   const [activeTab, setActiveTab] = useState<
-    'canva' | 'criativos' | 'briefings' | 'pastas' | 'pacotes' | 'mensagens'
+    'canva' | 'criativos' | 'photogency' | 'briefings' | 'pastas' | 'pacotes' | 'mensagens'
   >('criativos');
 
   // Filter state for folders in CreativesTab
@@ -239,6 +240,13 @@ export const DesignerHubView: React.FC<DesignerHubViewProps> = ({
             onAddProject={onAddProject}
             showToast={showToast}
             onClose={() => setActiveTab('criativos')}
+          />
+        )}
+
+        {activeTab === 'photogency' && (
+          <PhotoGencyTab
+            userProfile={userProfile}
+            onBackToHub={() => setActiveTab('criativos')}
           />
         )}
 
