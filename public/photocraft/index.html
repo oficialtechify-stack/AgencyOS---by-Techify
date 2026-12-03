@@ -6,8 +6,8 @@
   <title>PhotoGency</title>
   
 <script type="module">
-import init, * as bindings from './photocraft-web-boot-f1b57f4718fcff8.js';
-const wasm = await init({ module_or_path: './photocraft-web-boot-f1b57f4718fcff8_bg.wasm' });
+import init, * as bindings from './photocraft-web-boot-3aa3199ba2515095.js';
+const wasm = await init({ module_or_path: './photocraft-web-boot-3aa3199ba2515095_bg.wasm' });
 
 
 window.wasmBindings = bindings;
@@ -37,7 +37,7 @@ dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
     #photocraft_stopped a { color: #ffffff; }
     #photocraft_stopped_detail { color: #b8b8b8; }
   </style>
-<link rel="modulepreload" href="./photocraft-web-boot-f1b57f4718fcff8.js" crossorigin="anonymous" integrity="sha384-A6dB9ouZEroLrkz4XqpwXA5kx/b007jE+60EbLLeqVXWEC2LxJ+jhGmunTax/seJ"><link rel="modulepreload" href="./snippets/eframe-d31a8450ea12dfc1/inline0.js" crossorigin="anonymous" integrity="sha384-uPZQ72BwgZ4v7Km6+UIFbkDDlt7ShGEsAVEHVN/+wZSGFhItJZB83iKMFQXauTSs"><link rel="preload" href="./photocraft-web-boot-f1b57f4718fcff8_bg.wasm" crossorigin="anonymous" integrity="sha384-jc/qOZ50+le05tY/Y+sRXN3FRRICCxZNdsUwl3lY86njhxHfcMYvn543CCOkWM8Z" as="fetch" type="application/wasm"></head>
+<link rel="modulepreload" href="./photocraft-web-boot-3aa3199ba2515095.js" crossorigin="anonymous" integrity="sha384-ygrU5dfN4iXpXElZf5aNncdnTYDx8rWxME9H98m23kAYrpF1lmJS77f8yUjechVq"><link rel="modulepreload" href="./snippets/eframe-d31a8450ea12dfc1/inline0.js" crossorigin="anonymous" integrity="sha384-uPZQ72BwgZ4v7Km6+UIFbkDDlt7ShGEsAVEHVN/+wZSGFhItJZB83iKMFQXauTSs"><link rel="preload" href="./photocraft-web-boot-3aa3199ba2515095_bg.wasm" crossorigin="anonymous" integrity="sha384-agyt/O+D5dGTkE6ChWzGdKsR1JFx0urLTjVUEGphzrS0vDSxVNZHg4PRKeMhOsmo" as="fetch" type="application/wasm"></head>
 <body>
   <canvas id="photocraft_canvas"></canvas>
   <div id="photocraft_loading">
