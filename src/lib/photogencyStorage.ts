@@ -11,9 +11,11 @@
  *      photogency/{agencyOwnerUid}/{projectId}/{nome-arquivo}
  *      + metadados no Firestore em
  *      users/{agencyOwnerUid}/photogencyProjects/{projectId}.
- *   4. Reabrir = download + File › Open no editor. NÃO existe abertura
- *      direta do Storage para dentro do editor — o editor só abre arquivo
- *      do file picker do navegador.
+ *   4. Reabrir = download + File › Open no editor, OU direto pela ponte
+ *      postMessage (F5): o editor pede a lista (`photogency:list`) e abre o
+ *      projeto (`photogency:load`, bytes via `baixarPhotogencyProjectBytes`).
+ *      Salvar da barra do editor (`photogency:save`) guarda com
+ *      `new File([bytes], nome)` e re-guardar com o mesmo nome sobrescreve.
  *   5. Re-guardar com o mesmo nome sobrescreve o mesmo caminho e atualiza
  *      updatedAt + sizeBytes (sem histórico de versões nesta entrega).
  *
@@ -26,6 +28,7 @@
 import {
   ref,
   uploadBytes,
+  getBytes,
   getDownloadURL,
   deleteObject,
   list,
@@ -39,6 +42,7 @@ import {
   query,
   orderBy,
   onSnapshot,
+  getDocs,
 } from 'firebase/firestore';
 import { auth, db, storage } from './firebase';
 import type { FirestoreUserProfile } from './firebase';
@@ -126,6 +130,23 @@ export function subscribePhotogencyProjects(
   );
 }
 
+/**
+ * Lista de projetos em uma só leitura (para a ponte postMessage — o editor
+ * pede `photogency:list` e recebe os projetos sem assinar o Firestore).
+ */
+export async function listarPhotogencyProjectsOnce(
+  workspaceUid: string
+): Promise<PhotogencyProject[]> {
+  const q = query(
+    collection(db, 'users', workspaceUid, 'photogencyProjects'),
+    orderBy('updatedAt', 'desc')
+  );
+  const snap = await getDocs(q);
+  const items: PhotogencyProject[] = [];
+  snap.forEach((d) => items.push({ id: d.id, ...(d.data() as any) }));
+  return items;
+}
+
 export interface GuardarProjetoInput {
   workspaceUid: string;
   file: File;
@@ -201,6 +222,18 @@ export async function baixarPhotogencyProject(
   document.body.appendChild(a);
   a.click();
   a.remove();
+}
+
+/**
+ * Baixa os bytes de um projeto (para a ponte postMessage — o editor abre o
+ * projeto direto com `photogency:load`, sem passar pelo file picker).
+ */
+export async function baixarPhotogencyProjectBytes(
+  project: PhotogencyProject
+): Promise<Uint8Array> {
+  // getBytes devolve ArrayBuffer nesta versão do SDK; a ponte postMessage
+  // manda Uint8Array (structured clone) para o editor.
+  return new Uint8Array(await getBytes(ref(storage, project.storagePath)));
 }
 
 /** Exclui o projeto: apaga o arquivo no Storage + o documento no Firestore. */
